@@ -3,6 +3,7 @@
 Servislar HTTP haqida hech narsa bilmaydi — ularni testlarda to'g'ridan-to'g'ri
 chaqirish mumkin. Ma'lumotlar bazasiga faqat repozitoriylar orqali murojaat qilinadi.
 """
+import threading
 from datetime import datetime
 
 from . import events
@@ -48,6 +49,8 @@ class AuthService:
         self.sessions = sessions
         self.guard = guard
         self.iterations = iterations
+        # Mavjud bo'lmagan login uchun ham xesh hisoblanadi — javob vaqti bir xil bo'ladi
+        self._dummy_hash = hash_password("dummy-password", iterations)
 
     def register(self, username, full_name, password, role) -> User:
         username = validate_username(username)
@@ -65,7 +68,8 @@ class AuthService:
         username = (username or "").strip().lower()
         self.guard.check(username)
         user = self.users.by_username(username)
-        if not user or not verify_password(password or "", user.password_hash):
+        stored = user.password_hash if user else self._dummy_hash
+        if not verify_password(password or "", stored) or not user:
             self.guard.fail(username)
             raise AuthError("Login yoki parol noto'g'ri")
         self.guard.success(username)
@@ -143,6 +147,7 @@ class TaskService:
         self.group_service = group_service
         self.bus = bus
         self.clock = clock
+        self._submit_lock = threading.Lock()  # bir vaqtdagi javoblar urinish sonini buzmasin
 
     def create(self, coach: User, group_id: int, title, fen, answers_text,
                deadline, difficulty):
@@ -198,6 +203,10 @@ class TaskService:
         return data
 
     def submit(self, student: User, task_id: int, move: str) -> dict:
+        with self._submit_lock:
+            return self._submit(student, task_id, move)
+
+    def _submit(self, student: User, task_id: int, move: str) -> dict:
         require_role(student, ROLE_STUDENT)
         task = self.tasks.by_id(task_id)
         if not task:
