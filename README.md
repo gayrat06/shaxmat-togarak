@@ -11,6 +11,10 @@ ota-ona esa farzandining natijasi va davomatini ko'radi.
 - O'quvchi: kod bilan guruhga qo'shilish, masalani taxtada bosib yechish, 3 ta urinish, ball (3/2/1), reyting
 - Ota-ona: farzandni 8 belgili kod orqali bog'lash, natijalar va davomatni ko'rish
 - Bildirishnomalar (Observer pattern): yangi masala, masala yechildi, guruhga qo'shildi
+- Natijalar jadvalini CSV / HTML / JSON ko'rinishida yuklab olish (Factory Method)
+- O'quvchining bosh sahifasidagi umumiy ko'rsatkichlar — `/api/dashboard` (Facade)
+- Ball hisoblash rejimlari (Strategy): `standard` (3/2/1), `difficulty` (qiyinlik bonusi), `blitz` (faqat 1-urinish).
+  Tanlash: `$env:TOGARAK_SCORING = "blitz"; python run.py`
 
 ## Ishga tushirish
 Talab: Python 3.10+ (tashqi kutubxona kerak emas).
@@ -40,6 +44,10 @@ app/
   models.py       — domen sinflari (User, Group, Task, Submission, Notification)
   db.py           — ma'lumotlar qatlami: SQLite repozitoriylari
   events.py       — Observer: EventBus
+  exporters.py    — Factory Method: natijalarni eksport qilish
+  facade.py       — Facade: TogarakFacade
+  scoring.py      — Strategy: ball hisoblash qoidalari
+  access.py       — rolga qarab kirish qoidalari (RolePolicy)
   chess_utils.py  — FEN tekshirish, yurishni normallashtirish
   security.py     — parol xeshi, sessiya, LoginGuard
   services.py     — mantiq qatlami (biznes qoidalar)
