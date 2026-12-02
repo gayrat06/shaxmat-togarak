@@ -42,6 +42,14 @@ class App:
 ROUTES = []
 
 
+def to_int(value, field: str) -> int:
+    """Foydalanuvchi yuborgan qiymatni butun songa aylantiradi (aks holda 400)."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        raise ValidationError(f"{field} butun son bo'lishi kerak") from None
+
+
 def route(method, pattern, auth=True):
     """Marshrutni ro'yxatga qo'shuvchi dekorator."""
     def wrapper(func):
@@ -115,7 +123,7 @@ def progress(app, user, body, group_id):
 
 @route("POST", r"/api/groups/(\d+)/attendance")
 def attendance(app, user, body, group_id):
-    app.progress.mark_attendance(user, int(group_id), int(body.get("student_id", 0)),
+    app.progress.mark_attendance(user, int(group_id), to_int(body.get("student_id"), "student_id"),
                                  body.get("day"), bool(body.get("present")))
     return 200, {"ok": True}
 
@@ -173,8 +181,11 @@ def make_handler(app: App):
             self.wfile.write(data)
 
         def _read_body(self) -> dict:
-            length = int(self.headers.get("Content-Length") or 0)
-            if length > config.MAX_BODY_BYTES:
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                raise ValidationError("Content-Length noto'g'ri") from None
+            if length < 0 or length > config.MAX_BODY_BYTES:
                 raise ValidationError("So'rov hajmi juda katta")
             if length == 0:
                 return {}

@@ -77,6 +77,27 @@ class SubmitTests(unittest.TestCase):
                                  "2026-11-05T10:00", level)
 
 
+class ConcurrencyTests(unittest.TestCase):
+    def test_parallel_submits_do_not_exceed_attempts(self):
+        app, clock, coach, ali, vali, parent, group, task = make_world()
+        errors = []
+
+        def worker():
+            try:
+                app.tasks.submit(ali, task.id, "Qxe5")
+            except ConflictError:
+                errors.append(1)
+
+        threads = [threading.Thread(target=worker) for _ in range(6)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        attempts = app.tasks.get(ali, task.id)["status"]["attempts"]
+        self.assertEqual(attempts, 3)
+        self.assertEqual(len(errors), 3)
+
+
 class ProgressTests(unittest.TestCase):
     def test_leaderboard_order(self):
         app, clock, coach, ali, vali, parent, group, task = make_world()
@@ -139,6 +160,9 @@ class HttpTests(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertEqual(call("GET", "/api/me")[0], 401)                      # tokensiz
             self.assertEqual(call("POST", "/api/groups", {"name": "X"}, data["token"])[0], 403)
+            # kod ko'rigidan keyin: noto'g'ri son 500 emas, 400 qaytarishi kerak
+            self.assertEqual(call("POST", "/api/groups/1/attendance",
+                                  {"student_id": "abc"}, data["token"])[0], 400)
         finally:
             httpd.shutdown()
             httpd.server_close()
