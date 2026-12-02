@@ -91,21 +91,31 @@ function renderBoard(container, fen, interactive) {
   }
 }
 
+function clearSelection() {
+  state.from = null;
+  document.querySelectorAll("#solve-board .sq.sel, #solve-board .sq.target")
+    .forEach((s) => s.classList.remove("sel", "target"));
+  $("solve-chosen").classList.add("hidden");
+}
+
+// D-02 tuzatish: katakni bosish urinishni darhol sarflamaydi — yurish tanlanadi,
+// o'quvchi uni ko'rib, «Tekshirish» tugmasi bilan tasdiqlaydi (Nilsen: 3, 5-evristika).
 function onSquare(sq, turn) {
+  if ($("solve-submit").disabled) return;
   const piece = sq.dataset.piece;
   const own = piece && ((turn === "w") === (piece === piece.toUpperCase()));
-  document.querySelectorAll("#solve-board .sq.sel").forEach((s) => s.classList.remove("sel"));
-  if (!state.from) {
-    if (own) { state.from = sq; sq.classList.add("sel"); }
-    return;
-  }
-  if (own) { state.from = sq; sq.classList.add("sel"); return; }
+  if (own) { clearSelection(); state.from = sq; sq.classList.add("sel"); return; }
+  if (!state.from) return;
+  document.querySelectorAll("#solve-board .sq.target").forEach((s) => s.classList.remove("target"));
+  sq.classList.add("target");
   let move = state.from.dataset.square + sq.dataset.square;
   const p = state.from.dataset.piece.toLowerCase();
   if (p === "p" && /[18]$/.test(sq.dataset.square)) move += "q";
-  state.from = null;
   $("solve-move").value = move;
-  $("form-solve").requestSubmit();
+  const chosen = $("solve-chosen");
+  chosen.textContent = `Tanlangan yurish: ${move} — tasdiqlash uchun «Tekshirish»ni bosing`;
+  chosen.classList.remove("hidden");
+  $("solve-submit").focus();
 }
 
 // ---------- Kirish ----------
@@ -221,9 +231,20 @@ function previewFen() {
 }
 
 // ---------- O'quvchi ----------
+async function loadSummary() {
+  const { summary, groups } = await api("GET", "/api/dashboard");
+  $("student-summary").classList.toggle("hidden", !groups.length);
+  $("sum-solved").textContent = `${summary.solved} / ${summary.total}`;
+  $("sum-score").textContent = summary.score;
+  const g = groups.find((x) => state.group && x.id === state.group.id) || groups[0];
+  $("sum-place").textContent = g && g.place ? `${g.place} / ${g.members}` : "—";
+  $("sum-unread").textContent = summary.unread;
+}
+
 async function openStudent() {
   show("screen-student");
   $("parent-code").textContent = state.user.parent_code;
+  loadSummary().catch(() => {});
   const { groups } = await api("GET", "/api/groups");
   const ul = $("student-groups");
   ul.replaceChildren();
@@ -281,6 +302,8 @@ function updateSolveStatus(st, answers) {
   const res = $("solve-result");
   const done = st.solved || st.attempts_left === 0;
   $("form-solve").querySelectorAll("input,button").forEach((x) => (x.disabled = done));
+  $("solve-warning").classList.toggle("hidden", done || st.attempts_left !== 1);
+  clearSelection();
   if (st.solved) { res.textContent = `✔ To'g'ri! Siz ${st.score} ball oldingiz.`; res.className = "result ok"; }
   else if (done) { res.textContent = `Urinishlar tugadi. To'g'ri javob: ${(answers || []).join(", ")}`; res.className = "result no"; }
   else { res.textContent = ""; res.className = "result"; }
@@ -398,8 +421,13 @@ document.addEventListener("DOMContentLoaded", () => {
   }));
 
   $("form-solve").addEventListener("submit", guard(async (ev) => {
-    const move = $("solve-move").value;
-    const r = await api("POST", `/api/tasks/${state.task.id}/submit`, { move });
+    const move = $("solve-move").value.trim();
+    if (!move) { toast("Avval yurishni tanlang yoki yozing", true); return; }
+    const btn = $("solve-submit");
+    btn.disabled = true; btn.textContent = "Tekshirilmoqda…";   // Nilsen 1: tizim holati ko'rinadi
+    let r;
+    try { r = await api("POST", `/api/tasks/${state.task.id}/submit`, { move }); }
+    finally { btn.disabled = false; btn.textContent = "Tekshirish"; }
     const { task } = await api("GET", `/api/tasks/${state.task.id}`);
     updateSolveStatus(task.status, task.answers);
     if (!r.correct && r.attempts_left > 0) {
@@ -410,6 +438,25 @@ document.addEventListener("DOMContentLoaded", () => {
   }));
 
   $("solve-back").addEventListener("click", guard(async () => { await openStudent(); }));
+  $("solve-cancel").addEventListener("click", () => { clearSelection(); $("solve-move").value = ""; });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("screen-solve").classList.contains("hidden")) {
+      clearSelection(); $("solve-move").value = "";
+    }
+  });
+
+  // Eksport (Factory Method serverda): fayl token bilan olinadi va yuklab beriladi
+  document.querySelectorAll("[data-export]").forEach((b) => b.addEventListener("click", guard(async () => {
+    const fmt = b.dataset.export;
+    const res = await fetch(`/api/groups/${state.group.id}/export.${fmt}`,
+      { headers: { Authorization: "Bearer " + state.token } });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Eksport xatosi");
+    const url = URL.createObjectURL(await res.blob());
+    const a = el("a"); a.href = url; a.download = `${state.group.name}.${fmt}`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast(`Jadval ${fmt.toUpperCase()} ko'rinishida yuklab olindi`);
+  })));
 
   $("form-link").addEventListener("submit", guard(async (ev) => {
     const { child } = await api("POST", "/api/parent/link", formData(ev.target));

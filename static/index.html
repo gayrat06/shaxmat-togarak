@@ -66,6 +66,11 @@
         <div class="card row-between">
           <h2 id="coach-group-name"></h2>
           <div>Qo'shilish kodi: <b id="coach-group-code" class="code"></b></div>
+          <div class="export" title="O'zlashtirish jadvalini yuklab olish">
+            ⬇ <button class="ghost" data-export="csv">CSV (Excel)</button>
+            <button class="ghost" data-export="html">HTML</button>
+            <button class="ghost" data-export="json">JSON</button>
+          </div>
         </div>
         <div class="grid2">
           <div class="card">
@@ -119,6 +124,12 @@
       <p class="hint">Ota-onangiz uchun kod: <b id="parent-code" class="code"></b></p>
     </aside>
     <section class="content">
+      <div id="student-summary" class="summary hidden">
+        <div class="stat"><b id="sum-solved">0</b><span>yechilgan masala</span></div>
+        <div class="stat"><b id="sum-score">0</b><span>jami ball</span></div>
+        <div class="stat"><b id="sum-place">—</b><span>guruhdagi o'rin</span></div>
+        <div class="stat"><b id="sum-unread">0</b><span>yangi xabar</span></div>
+      </div>
       <div id="student-empty" class="card">Murabbiydan guruh kodini olib, guruhga qo'shiling.</div>
       <div id="student-group" class="hidden grid2 wide-left">
         <div class="card">
@@ -143,13 +154,22 @@
         <div id="solve-board" class="board"></div>
         <div class="solve-panel">
           <p id="solve-turn" class="turn"></p>
-          <p class="muted">Donani bosing, keyin borish katagini bosing — yoki yurishni yozing (Qxf7 / h5f7).</p>
+          <p class="muted">1) Donani bosing → 2) borish katagini bosing → 3) «Tekshirish».
+            Yoki yurishni yozing: Qxf7 yoki h5f7.</p>
+          <p id="solve-chosen" class="chosen hidden"></p>
           <form id="form-solve" class="inline">
             <input name="move" id="solve-move" placeholder="Yurish" autocomplete="off" required>
-            <button type="submit">Tekshirish</button>
+            <button type="submit" id="solve-submit">Tekshirish</button>
+            <button type="button" id="solve-cancel" class="ghost" title="Tanlovni bekor qilish (Esc)">Bekor qilish</button>
           </form>
+          <p id="solve-warning" class="warn hidden">⚠ Bu oxirgi urinish — yurishni yaxshilab tekshiring.</p>
           <p id="solve-result" class="result"></p>
           <p id="solve-attempts" class="muted"></p>
+          <details class="help">
+            <summary>❔ Ball qanday hisoblanadi?</summary>
+            <p id="solve-scoring">1-urinishda topsangiz — 3 ball, 2-urinishda — 2 ball, 3-urinishda — 1 ball.
+              Urinishlar tugasa, to'g'ri javob ko'rsatiladi. «x» belgisini yozish shart emas: Qf7 = Qxf7.</p>
+          </details>
         </div>
       </div>
     </section>
