@@ -10,8 +10,11 @@ from . import config
 from .db import (AttendanceRepository, Database, GroupRepository,
                  NotificationRepository, ParentLinkRepository,
                  SubmissionRepository, TaskRepository, UserRepository)
-from .errors import AppError, NotFoundError, ValidationError
+from .errors import AppError, ForbiddenError, NotFoundError, ValidationError
 from .events import EventBus
+from .facade import TogarakFacade
+from .models import ROLE_COACH, ROLE_STUDENT
+from .scoring import get_strategy
 from .security import LoginGuard, SessionStore
 from .services import (AuthService, GroupService, NotificationService,
                        ProgressService, TaskService)
@@ -21,7 +24,7 @@ class App:
     """Barcha qatlamlarni bir-biriga ulaydigan konteyner (bog'liqliklarni kiritish)."""
 
     def __init__(self, db_path=config.DB_PATH, clock=datetime.now,
-                 iterations=config.PBKDF2_ITERATIONS):
+                 iterations=config.PBKDF2_ITERATIONS, scoring=config.SCORING_MODE):
         self.db = Database(db_path)
         users = UserRepository(self.db)
         groups = GroupRepository(self.db)
@@ -33,10 +36,13 @@ class App:
         self.bus = EventBus()
         self.auth = AuthService(users, SessionStore(), LoginGuard(), iterations)
         self.groups = GroupService(groups, links, self.bus)
-        self.tasks = TaskService(tasks, subs, self.groups, self.bus, clock)
+        self.scoring = get_strategy(scoring)          # Strategy: sozlamadan tanlanadi
+        self.tasks = TaskService(tasks, subs, self.groups, self.bus, clock, self.scoring)
         self.progress = ProgressService(groups, tasks, subs, attendance, links,
-                                        users, self.groups)
+                                        users, self.groups, clock)
         self.notifications = NotificationService(notes, groups, links, self.bus)
+        self.facade = TogarakFacade(self.groups, self.tasks, self.progress,
+                                    self.notifications)
 
 
 ROUTES = []
@@ -138,6 +144,23 @@ def submit(app, user, body, task_id):
     return 200, app.tasks.submit(user, int(task_id), body.get("move"))
 
 
+@route("GET", "/api/dashboard")
+def dashboard(app, user, body):
+    if user.role != ROLE_STUDENT:
+        raise ForbiddenError("Bosh sahifa faqat o'quvchi uchun")
+    data = app.facade.student_dashboard(user)
+    data["scoring"] = app.scoring.title
+    return 200, data
+
+
+@route("GET", r"/api/groups/(\d+)/export\.(\w+)")
+def export_group(app, user, body, group_id, fmt):
+    if user.role != ROLE_COACH:
+        raise ForbiddenError("Eksport faqat murabbiy uchun")
+    data, ctype, filename = app.facade.export_group(user, int(group_id), fmt)
+    return 200, data, ctype, filename
+
+
 @route("GET", "/api/notifications")
 def notifications(app, user, body):
     return 200, {"items": app.notifications.list_for(user)}
@@ -167,11 +190,14 @@ def make_handler(app: App):
         def log_message(self, fmt, *args):  # konsolni ifloslamaslik uchun qisqa log
             print(f"[{self.log_date_time_string()}] {self.command} {self.path} -> {args[1] if len(args) > 1 else ''}")
 
-        def _send(self, status, payload, content_type="application/json; charset=utf-8"):
+        def _send(self, status, payload, content_type="application/json; charset=utf-8",
+                  filename=None):
             data = payload if isinstance(payload, bytes) else json.dumps(
                 payload, ensure_ascii=False).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", content_type)
+            if filename:
+                self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
             self.send_header("Content-Length", str(len(data)))
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
@@ -212,8 +238,8 @@ def make_handler(app: App):
                     token = self._token()
                     user = app.auth.current_user(token) if needs_auth else None
                     kwargs = {"token": token} if func is logout else {}
-                    status, payload = func(app, user, body, *match.groups(), **kwargs)
-                    return self._send(status, payload)
+                    result = func(app, user, body, *match.groups(), **kwargs)
+                    return self._send(*result)  # (status, payload[, content_type, filename])
                 raise NotFoundError("Bunday manzil yo'q")
             except AppError as err:
                 self._send(err.status, {"error": err.message})

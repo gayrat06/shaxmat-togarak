@@ -15,6 +15,7 @@ PORT = int(os.environ.get("TOGARAK_PORT", "8080"))
 # Masala yechish qoidalari
 MAX_ATTEMPTS = 3            # bitta masalaga urinishlar soni
 MAX_ANSWERS = 5             # bitta masalaning to'g'ri javob variantlari soni
+SCORING_MODE = os.environ.get("TOGARAK_SCORING", "standard")  # standard | difficulty | blitz
 
 # Xavfsizlik
 SESSION_TTL_SECONDS = 8 * 60 * 60   # sessiya 8 soat amal qiladi

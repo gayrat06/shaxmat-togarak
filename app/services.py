@@ -7,11 +7,13 @@ import threading
 from datetime import datetime
 
 from . import events
+from .access import POLICIES
 from .chess_utils import is_correct, normalize_fen, normalize_move, parse_answers
 from .config import MAX_ATTEMPTS, PBKDF2_ITERATIONS
 from .errors import (AuthError, ConflictError, ForbiddenError, NotFoundError,
                      ValidationError)
 from .models import ROLE_COACH, ROLE_PARENT, ROLE_STUDENT, ROLES, User
+from .scoring import ScoringStrategy, StandardScoring
 from .security import (LoginGuard, SessionStore, hash_password, new_code,
                        validate_password, validate_text, validate_username,
                        verify_password)
@@ -22,12 +24,8 @@ DIFFICULTY_MAX = 5
 
 
 def calc_score(attempt: int, correct: bool) -> int:
-    """Ball: 1-urinishda 3, 2-urinishda 2, 3-urinishda 1, aks holda 0."""
-    if not correct:
-        return 0
-    if attempt > MAX_ATTEMPTS:
-        return 0
-    return MAX_ATTEMPTS + 1 - attempt
+    """Ball: 1-urinishda 3, 2-urinishda 2, 3-urinishda 1, aks holda 0 (oddiy strategiya)."""
+    return StandardScoring().score(attempt, correct)
 
 
 def parse_deadline(value: str) -> datetime:
@@ -109,29 +107,16 @@ class GroupService:
         return group
 
     def list_for(self, user: User) -> list:
-        if user.role == ROLE_COACH:
-            return [g.public(show_code=True) for g in self.groups.by_coach(user.id)]
-        if user.role == ROLE_STUDENT:
-            return [g.public() for g in self.groups.by_student(user.id)]
-        result = []
-        for child in self.parent_links.children(user.id):
-            result.extend(g.public() for g in self.groups.by_student(child.id))
-        return result
+        return POLICIES[user.role].visible_groups(self.groups, self.parent_links, user)
 
     def get_accessible(self, user: User, group_id: int):
         """Guruhni qaytaradi, agar foydalanuvchining unga huquqi bo'lsa."""
         group = self.groups.by_id(group_id)
         if not group:
             raise NotFoundError("Guruh topilmadi")
-        if user.role == ROLE_COACH and group.coach_id == user.id:
-            return group
-        if user.role == ROLE_STUDENT and self.groups.is_member(group.id, user.id):
-            return group
-        if user.role == ROLE_PARENT and any(
-                self.groups.is_member(group.id, c.id)
-                for c in self.parent_links.children(user.id)):
-            return group
-        raise ForbiddenError("Bu guruhga kirish huquqingiz yo'q")
+        if not POLICIES[user.role].can_access(self.groups, self.parent_links, user, group):
+            raise ForbiddenError("Bu guruhga kirish huquqingiz yo'q")
+        return group
 
     def get_owned(self, coach: User, group_id: int):
         require_role(coach, ROLE_COACH)
@@ -141,12 +126,14 @@ class GroupService:
 
 class TaskService:
     def __init__(self, tasks, submissions, group_service: GroupService,
-                 bus: events.EventBus, clock=datetime.now):
+                 bus: events.EventBus, clock=datetime.now,
+                 scoring: ScoringStrategy = None):
         self.tasks = tasks
         self.submissions = submissions
         self.group_service = group_service
         self.bus = bus
         self.clock = clock
+        self.scoring = scoring or StandardScoring()   # Strategy: ball hisoblash qoidasi
         self._submit_lock = threading.Lock()  # bir vaqtdagi javoblar urinish sonini buzmasin
 
     def create(self, coach: User, group_id: int, title, fen, answers_text,
@@ -223,7 +210,7 @@ class TaskService:
         move = normalize_move(move)
         attempt = status["attempts"] + 1
         correct = is_correct(move, task.answers)
-        score = calc_score(attempt, correct)
+        score = self.scoring.score(attempt, correct, task.difficulty)
         self.submissions.add(task.id, student.id, move, correct, attempt, score,
                              now.strftime(DATETIME_FMT))
         if correct:
@@ -237,7 +224,8 @@ class TaskService:
 
 class ProgressService:
     def __init__(self, groups, tasks, submissions, attendance, parent_links,
-                 users, group_service: GroupService):
+                 users, group_service: GroupService, clock=datetime.now):
+        self.clock = clock
         self.groups = groups
         self.tasks = tasks
         self.submissions = submissions
@@ -281,9 +269,11 @@ class ProgressService:
                         day: str, present: bool) -> None:
         group = self.group_service.get_owned(coach, group_id)
         try:
-            datetime.strptime(day, "%Y-%m-%d")
+            parsed = datetime.strptime(day, "%Y-%m-%d").date()
         except (TypeError, ValueError):
             raise ValidationError("Sana formati: YYYY-MM-DD") from None
+        if parsed > self.clock().date():   # D-03: kelajakdagi kun uchun davomat belgilanmaydi
+            raise ValidationError("Kelajakdagi sana uchun davomat belgilab bo'lmaydi")
         if not self.groups.is_member(group.id, student_id):
             raise ValidationError("O'quvchi bu guruhda emas")
         self.attendance.set(group.id, student_id, day, bool(present))
