@@ -57,10 +57,12 @@ label input, label select { margin-top: 4px; color: var(--ink); }
 .pill.failed { background: #f6d9d7; color: var(--bad); }
 .pill.late { background: #e6e6e6; color: #555; }
 /* Shaxmat taxtasi */
-.board { display: grid; grid-template-columns: repeat(8, 1fr); width: 440px; height: 440px;
-  border: 3px solid #3d3d3d; user-select: none; }
-.board.small { width: 280px; height: 280px; }
-.sq { display: flex; align-items: center; justify-content: center; font-size: 40px; position: relative; cursor: pointer; }
+.board { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
+  width: 440px; aspect-ratio: 1 / 1; border: 3px solid #3d3d3d; user-select: none; }
+.board.small { width: 280px; }
+/* min-width/height: 0 — bo'sh qatorlar siqilib qolmasligi uchun (UX sinovi, 1-xato) */
+.sq { display: flex; align-items: center; justify-content: center; font-size: 40px; position: relative;
+  cursor: pointer; min-width: 0; min-height: 0; overflow: hidden; line-height: 1; }
 .board.small .sq { font-size: 26px; cursor: default; }
 .sq.l { background: var(--light); } .sq.d { background: var(--dark); }
 .sq.sel { background: var(--sel); }
@@ -83,6 +85,11 @@ label input, label select { margin-top: 4px; color: var(--ink); }
   .screen { flex-direction: column; padding: 12px; }
   .side { width: 100%; }
   .grid2, .grid2.wide-left { grid-template-columns: 1fr; }
-  .board { width: 92vw; height: 92vw; }
+  /* taxta kartadan chiqib ketmasligi uchun (UX sinovi, 2-xato) */
+  .board, .board.small { width: 100%; max-width: 440px; }
+  .sq { font-size: 9vw; }
+  .topbar { padding: 10px 12px; }
+  .brand { font-size: 15px; }
+  #user-name { display: none; }
   .solve-wrap { flex-direction: column; }
 }
