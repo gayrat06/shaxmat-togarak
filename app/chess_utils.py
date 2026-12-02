@@ -25,23 +25,31 @@ def parse_fen(fen: str) -> dict:
     ranks = placement.split("/")
     if len(ranks) != 8:
         raise ValidationError("FEN: taxtada 8 ta qator bo'lishi kerak")
-    board = []
-    for rank in ranks:
-        row = []
-        for ch in rank:
-            if ch.isdigit() and 1 <= int(ch) <= 8:
-                row.extend([""] * int(ch))
-            elif ch in PIECES:
-                row.append(ch)
-            else:
-                raise ValidationError(f"FEN: noma'lum belgi '{ch}'")
-        if len(row) != 8:
-            raise ValidationError("FEN: har bir qatorda 8 ta katak bo'lishi kerak")
-        board.append(row)
+    board = [_parse_rank(rank) for rank in ranks]
+    _check_kings(board)
+    return {"board": board, "turn": turn}
+
+
+# parse_fen V(G) = 16 edi (> 10). Metrika natijasiga ko'ra ikkita yordamchiga ajratildi.
+def _parse_rank(rank: str) -> list:
+    """Bitta qatorni (masalan, 'r1bqkb1r') 8 ta katakka aylantiradi."""
+    row = []
+    for ch in rank:
+        if ch.isdigit() and 1 <= int(ch) <= 8:
+            row.extend([""] * int(ch))
+        elif ch in PIECES:
+            row.append(ch)
+        else:
+            raise ValidationError(f"FEN: noma'lum belgi '{ch}'")
+    if len(row) != 8:
+        raise ValidationError("FEN: har bir qatorda 8 ta katak bo'lishi kerak")
+    return row
+
+
+def _check_kings(board: list) -> None:
     flat = [p for row in board for p in row]
     if flat.count("K") != 1 or flat.count("k") != 1:
         raise ValidationError("FEN: har tomonda bitta shoh bo'lishi kerak")
-    return {"board": board, "turn": turn}
 
 
 def normalize_fen(fen: str) -> str:
@@ -75,6 +83,11 @@ def parse_answers(text: str) -> list:
     return [normalize_move(a) for a in items]
 
 
+def _canonical(move: str) -> str:
+    """Taqqoslash uchun: SAN'da urish belgisi 'x' ixtiyoriy (Qf7 == Qxf7). D-01 tuzatish."""
+    return move if UCI_RE.match(move) else move.replace("x", "")
+
+
 def is_correct(move: str, answers: list) -> bool:
     """O'quvchi yurishi to'g'ri javoblardan biriga mosmi."""
-    return normalize_move(move) in answers
+    return _canonical(normalize_move(move)) in {_canonical(a) for a in answers}
