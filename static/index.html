@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shaxmat to'garagi</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">♞ Shaxmat to'garagi</div>
+    <div id="userbox" class="userbox hidden">
+      <button id="bell" class="bell" title="Bildirishnomalar">🔔<span id="bell-count" class="badge hidden">0</span></button>
+      <span id="user-name"></span>
+      <span id="user-role" class="role"></span>
+      <button id="logout" class="ghost">Chiqish</button>
+    </div>
+  </header>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- 1-ekran: kirish / ro'yxatdan o'tish -->
+  <main id="screen-auth" class="screen">
+    <section class="card auth">
+      <div class="tabs">
+        <button class="tab active" data-tab="login">Kirish</button>
+        <button class="tab" data-tab="register">Ro'yxatdan o'tish</button>
+      </div>
+      <form id="form-login">
+        <label>Login<input name="username" autocomplete="username" required></label>
+        <label>Parol<input name="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit">Kirish</button>
+      </form>
+      <form id="form-register" class="hidden">
+        <label>Ism-familiya<input name="full_name" required></label>
+        <label>Login<input name="username" placeholder="masalan: ali_2012" required></label>
+        <label>Parol<input name="password" type="password" placeholder="kamida 6 belgi, harf va raqam" required></label>
+        <label>Rol
+          <select name="role">
+            <option value="student">O'quvchi</option>
+            <option value="coach">Murabbiy</option>
+            <option value="parent">Ota-ona</option>
+          </select>
+        </label>
+        <button type="submit">Ro'yxatdan o'tish</button>
+      </form>
+      <p class="hint">Murabbiy uy vazifasi sifatida shaxmat masalalarini beradi, o'quvchilar yechadi,
+        tizim javobni avtomatik tekshiradi, ota-onalar natijani ko'radi.</p>
+    </section>
+  </main>
+
+  <!-- 2-ekran: murabbiy paneli -->
+  <main id="screen-coach" class="screen hidden">
+    <aside class="card side">
+      <h3>Guruhlarim</h3>
+      <ul id="coach-groups" class="list"></ul>
+      <form id="form-group" class="inline">
+        <input name="name" placeholder="Yangi guruh nomi" required>
+        <button type="submit">+</button>
+      </form>
+    </aside>
+    <section class="content">
+      <div id="coach-empty" class="card">Chapdan guruh tanlang yoki yangi guruh yarating.</div>
+      <div id="coach-group" class="hidden">
+        <div class="card row-between">
+          <h2 id="coach-group-name"></h2>
+          <div>Qo'shilish kodi: <b id="coach-group-code" class="code"></b></div>
+        </div>
+        <div class="grid2">
+          <div class="card">
+            <h3>Yangi masala berish</h3>
+            <form id="form-task">
+              <label>Nomi<input name="title" placeholder="Masalan: 1 yurishda mat" required></label>
+              <label>Pozitsiya (FEN)<input name="fen" id="task-fen" required
+                value="r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4"></label>
+              <label>To'g'ri javob(lar) <small>— vergul bilan: Qxf7, h5f7</small><input name="answers" required value="Qxf7"></label>
+              <div class="grid2 tight">
+                <label>Muddat<input name="deadline" type="datetime-local" required></label>
+                <label>Qiyinlik (1–5)<input name="difficulty" type="number" min="1" max="5" value="1" required></label>
+              </div>
+              <button type="submit">Masalani yuborish</button>
+            </form>
+          </div>
+          <div class="card center">
+            <h3>Ko'rinish</h3>
+            <div id="task-preview" class="board small"></div>
+            <div id="task-preview-err" class="err"></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>O'zlashtirish jadvali</h3>
+          <div class="scroll"><table id="progress-table" class="table"></table></div>
+        </div>
+        <div class="grid2">
+          <div class="card">
+            <h3>Davomat</h3>
+            <label class="inline">Sana <input id="att-day" type="date"></label>
+            <ul id="att-list" class="list"></ul>
+          </div>
+          <div class="card">
+            <h3>Reyting</h3>
+            <table id="coach-leader" class="table"></table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 3-ekran: o'quvchi paneli -->
+  <main id="screen-student" class="screen hidden">
+    <aside class="card side">
+      <h3>Guruhlarim</h3>
+      <ul id="student-groups" class="list"></ul>
+      <form id="form-join" class="inline">
+        <input name="code" placeholder="Guruh kodi" required>
+        <button type="submit">Qo'shilish</button>
+      </form>
+      <p class="hint">Ota-onangiz uchun kod: <b id="parent-code" class="code"></b></p>
+    </aside>
+    <section class="content">
+      <div id="student-empty" class="card">Murabbiydan guruh kodini olib, guruhga qo'shiling.</div>
+      <div id="student-group" class="hidden grid2 wide-left">
+        <div class="card">
+          <h3>Masalalar</h3>
+          <ul id="student-tasks" class="list tasks"></ul>
+        </div>
+        <div class="card">
+          <h3>Reyting</h3>
+          <table id="student-leader" class="table"></table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 4-ekran: masala yechish -->
+  <main id="screen-solve" class="screen hidden">
+    <section class="card solve">
+      <button id="solve-back" class="ghost">← Masalalarga qaytish</button>
+      <h2 id="solve-title"></h2>
+      <p id="solve-meta" class="muted"></p>
+      <div class="solve-wrap">
+        <div id="solve-board" class="board"></div>
+        <div class="solve-panel">
+          <p id="solve-turn" class="turn"></p>
+          <p class="muted">Donani bosing, keyin borish katagini bosing — yoki yurishni yozing (Qxf7 / h5f7).</p>
+          <form id="form-solve" class="inline">
+            <input name="move" id="solve-move" placeholder="Yurish" autocomplete="off" required>
+            <button type="submit">Tekshirish</button>
+          </form>
+          <p id="solve-result" class="result"></p>
+          <p id="solve-attempts" class="muted"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 5-ekran: ota-ona paneli -->
+  <main id="screen-parent" class="screen hidden">
+    <section class="content full">
+      <div class="card row-between">
+        <h2>Farzandlarim</h2>
+        <form id="form-link" class="inline">
+          <input name="code" placeholder="O'quvchi kodi (8 belgi)" required>
+          <button type="submit">Bog'lash</button>
+        </form>
+      </div>
+      <div id="children" class="grid2"></div>
+    </section>
+  </main>
+
+  <div id="notes" class="notes hidden card">
+    <div class="row-between"><b>Bildirishnomalar</b><button id="notes-close" class="ghost">✕</button></div>
+    <ul id="notes-list" class="list"></ul>
+  </div>
+</body>
+</html>
